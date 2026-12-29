@@ -119,7 +119,7 @@ Individual cases still range widely, and the depth correction itself surfaced a 
 from the loaded vocabulary — `unresolvable_ground_truth` exists for exactly this case but had
 never actually been populated until now; see `eval/harness.py`.)
 
-## Encoder benchmark (`v0.6`)
+## Encoder benchmark (`M7`)
 
 `scripts/compare_encoders.py` builds a fresh LanceDB index per candidate embedding model
 (re-embedding every ICD-10-CM concept name for real — no caching across embedders, since

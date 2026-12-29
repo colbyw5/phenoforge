@@ -9,7 +9,8 @@
 search, curated OHDSI Phenotype Library matching, an eval harness scoring all of it against
 curated ground truth, a thin MCP server exposing them all, and a LangGraph agent that decomposes
 a population description, checks curated first, and pauses for human confirmation before
-including anything generated — all work end-to-end against a real Athena download. See Roadmap.
+including anything generated — all work end-to-end against a real Athena download. See
+[Roadmap](#roadmap).
 
 ## Try it now, no setup
 
@@ -192,30 +193,47 @@ no vocabulary.
 Three layers — a retrieval engine, a thin MCP server, and a LangGraph agent. The MCP server
 and the agent are independent consumers of the same engine.
 
+<a id="roadmap"></a>
 <details>
 <summary><strong>Roadmap</strong></summary>
 
-- [x] **v0.1 — vocabulary layer.** Athena loader, DuckDB schema, hierarchy queries
-- [x] **v0.2 — retrieval.** BM25, BioLORD-2023 embeddings, LanceDB index, RRF hybrid scoring
-- [x] **v0.3 — expansion + provenance.** `ConceptSet` model, descendant expansion, and OHDSI PL
+Milestones below (`M1`-`M8`) are development phases, tracked separately from the package's own
+release version (`pyproject.toml`, currently `0.1.0` — one PyPI release so far covers all of
+them).
+
+- [x] **M1 — vocabulary layer.** Athena loader, DuckDB schema, hierarchy queries
+- [x] **M2 — retrieval.** BM25, BioLORD-2023 embeddings, LanceDB index, RRF hybrid scoring
+- [x] **M3 — expansion + provenance.** `ConceptSet` model, descendant expansion, and OHDSI PL
       curated matching (small hand-picked demo set — see Setup)
-- [x] **v0.4 — MCP server.** stdio transport, four tools (see below), Claude Desktop config
-- [x] **v0.5 — eval harness.** Distance-weighted scoring, coverage, over-inclusion penalty;
-      curated demo cohorts as ground truth. Decomposition accuracy deferred to `v0.7` (see
+- [x] **M4 — MCP server.** stdio transport, four tools (see below), Claude Desktop config
+- [x] **M5 — eval harness.** Distance-weighted scoring, coverage, over-inclusion penalty;
+      curated demo cohorts as ground truth. Decomposition accuracy deferred to `M6` (see
       `phenoforge.eval`) — nothing decomposes a population description yet
-- [x] **v0.7 — LangGraph agent.** Decompose → check curated first → generate only for
+- [x] **M6 — LangGraph agent.** Decompose → check curated first → generate only for
       unresolved terms → human confirmation gate on anything generated → assemble. Real
       interactive CLI (`scripts/run_agent.py`)
-- [x] **v0.6 — encoder benchmark.** `scripts/compare_encoders.py` measured BioLORD-2023 against
+- [x] **M7 — encoder benchmark.** `scripts/compare_encoders.py` measured BioLORD-2023 against
       SapBERT and MedCPT on the same benchmark; BioLORD stays the default (see EVALUATION.md)
-- [x] **v1.0 — packaging.** One-command setup (`make setup`), CI (lint/typecheck/test on every
+- [x] **M8 — packaging.** One-command setup (`make setup`), CI (lint/typecheck/test on every
       push), a PyPI release pipeline (tag-triggered, trusted publishing) as `py-phenoforge`, a
       zero-setup demo (`make demo`, no account/key/download needed), hosted API docs
       ([colbyw5.github.io/phenoforge](https://colbyw5.github.io/phenoforge/), built from the
       same docstrings every function already carries), and a validation and limitations
       section (see below)
 
-Deferred: literature-derived phenotype algorithms (`published` tier), RxNorm and LOINC domains
+Next (no dates — priority, not a schedule):
+
+1. **Reduce over-inclusion.** The dominant error mode across every retrieval method (~0.44 for
+   `hybrid` — see Validation and limitations below); likely the highest-value next retrieval
+   change.
+2. **Expand the benchmark past 23 cohorts**, toward the OHDSI Phenotype Library's full ~1,100,
+   to test whether current numbers hold up outside diabetes/kidney/cardio/respiratory/mental
+   health.
+3. **Literature-derived phenotype algorithms** (`published` provenance tier) — codified
+   algorithms from the literature, not just the OHDSI PL.
+4. **RxNorm and LOINC domains**, alongside the current ICD-10-CM-only scope.
+5. **An audit trail for the human-confirmation gate** — `confirm` pauses for review today, but
+   nothing records who approved what or persists decisions across runs.
 
 Watching: [TypeSafe AI's Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev), a
 schema-constrained "System One Model" that could fit the `decompose` node's structured-output
@@ -271,7 +289,7 @@ The headline caveats (see EVALUATION.md for the full writeup of each):
 - **Decomposition helps on average (mean gap -0.125 to -0.165 across the 23 cohorts) but has
   distinct, documented failure modes** — near-duplicate cohorts, a mislabeled cohort, and a
   vocabulary-coverage gap on umbrella clinical terms. See EVALUATION.md.
-- **The encoder benchmark (`v0.6`) confirmed BioLORD-2023 as the right default** over SapBERT
+- **The encoder benchmark (`M7`) confirmed BioLORD-2023 as the right default** over SapBERT
   and MedCPT on `hybrid` (0.654 vs. 0.599/0.617) — though MedCPT is actually the stronger
   dense-only retriever standalone. See EVALUATION.md.
 - **Curated-tier coverage is still narrow by construction.** 23 cohorts out of the library's

@@ -1,6 +1,6 @@
 """Compare embedding models for dense/hybrid retrieval against curated ground truth.
 
-``v0.6`` from the roadmap, deferred from the original plan (``engine/dense.py``'s
+``M7`` from the roadmap, deferred from the original plan (``engine/dense.py``'s
 ``EmbedFn`` was made injectable specifically so this comparison didn't need
 to be designed in later). Builds a fresh LanceDB index per candidate
 embedder (BioLORD-2023, the current default; SapBERT; MedCPT), scores
