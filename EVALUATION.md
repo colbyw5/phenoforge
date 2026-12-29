@@ -9,6 +9,11 @@ the main README's Setup section) as ground truth, via `scripts/run_eval.py` /
 `scripts/eval_decomposition.py` / `scripts/compare_encoders.py` and the shared harness in
 `phenoforge.eval`.
 
+**The retrieval-method numbers below apply to `v0.2.0` and later.** `v0.1.0` was measured
+against a narrower 8-cohort set and predates the determinism fix described below — its own
+numbers are in its [release notes](https://github.com/colbyw5/phenoforge/releases/tag/v0.1.0),
+not here. See `CHANGELOG.md` for the full `v0.1.0` -> `v0.2.0` diff.
+
 ## Retrieval method benchmark
 
 | method | coverage | over-inclusion | hierarchical |

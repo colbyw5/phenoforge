@@ -269,14 +269,16 @@ this is a short summary, not the analysis itself.
 
 The only quantitative evaluation that exists is `scripts/run_eval.py` scoring each retrieval
 method against the 23 bundled OHDSI Phenotype Library demo cohorts (spanning diabetes/kidney,
-cardiovascular, respiratory, mental health, and more — see Setup) as ground truth:
+cardiovascular, respiratory, mental health, and more — see Setup) as ground truth. Numbers below
+apply to `v0.2.0+` (see CHANGELOG.md — a determinism fix changed these slightly; `v0.1.0`'s own
+numbers, from a narrower 8-cohort set, are in its release notes):
 
 | method | coverage | over-inclusion | hierarchical |
 |---|---|---|---|
-| `bm25` | 0.759 | 0.441 | 0.589 |
-| `expand_descendants` | 0.635 | 0.122 | 0.667 |
+| `bm25` | 0.754 | 0.444 | 0.579 |
+| `expand_descendants` | 0.638 | 0.124 | 0.670 |
 | `dense` | 0.828 | 0.541 | 0.577 |
-| `hybrid` (0.5/0.5) | 0.873 | 0.436 | 0.654 |
+| `hybrid` (0.5/0.5) | 0.872 | 0.441 | 0.647 |
 
 The headline caveats (see EVALUATION.md for the full writeup of each):
 
@@ -290,8 +292,9 @@ The headline caveats (see EVALUATION.md for the full writeup of each):
   distinct, documented failure modes** — near-duplicate cohorts, a mislabeled cohort, and a
   vocabulary-coverage gap on umbrella clinical terms. See EVALUATION.md.
 - **The encoder benchmark (`M7`) confirmed BioLORD-2023 as the right default** over SapBERT
-  and MedCPT on `hybrid` (0.654 vs. 0.599/0.617) — though MedCPT is actually the stronger
-  dense-only retriever standalone. See EVALUATION.md.
+  and MedCPT on `hybrid` (0.654 vs. 0.599/0.617 — measured pre-determinism-fix, see above; not
+  rerun) — though MedCPT is actually the stronger dense-only retriever standalone. See
+  EVALUATION.md.
 - **Curated-tier coverage is still narrow by construction.** 23 cohorts out of the library's
   ~1,100 are bundled; any population description outside them falls through entirely to the
   unverified `generated` tier.
