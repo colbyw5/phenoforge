@@ -80,4 +80,4 @@ developer. They are prompt engineering. If a tool gets called with wrong argumen
 a schema clarity bug first and a model failure second.
 
 Generate tool schemas from the Pydantic models already defined in `engine/models.py` via
-FastMCP — do not hand-write JSON schemas.
+`mcp`'s `MCPServer` (the renamed `FastMCP`, `mcp>=2`) — do not hand-write JSON schemas.

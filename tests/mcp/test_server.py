@@ -1,6 +1,6 @@
 """Smoke tests: each MCP tool delegates to the engine correctly.
 
-Not testing the transport itself (stdio/SSE plumbing is FastMCP's job) —
+Not testing the transport itself (stdio/SSE plumbing is MCPServer's job) —
 only that the thin wrappers in phenoforge.mcp.server call through to the
 right engine function and shape the result as documented in AGENTS.md
 (never a bare code list).
