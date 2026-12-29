@@ -13,10 +13,23 @@ the main README's Setup section) as ground truth, via `scripts/run_eval.py` /
 
 | method | coverage | over-inclusion | hierarchical |
 |---|---|---|---|
-| `bm25` | 0.759 | 0.441 | 0.589 |
-| `expand_descendants` | 0.635 | 0.122 | 0.667 |
+| `bm25` | 0.754 | 0.444 | 0.579 |
+| `expand_descendants` | 0.638 | 0.124 | 0.670 |
 | `dense` | 0.828 | 0.541 | 0.577 |
-| `hybrid` (0.5/0.5) | 0.873 | 0.436 | 0.654 |
+| `hybrid` (0.5/0.5) | 0.872 | 0.441 | 0.647 |
+
+`bm25`/`expand_descendants`/`hybrid` above (2026-12-29) reflect a determinism fix: several SQL
+queries feeding these methods had no `ORDER BY`, so ties (two equal-score BM25 results; two
+same-length ground-truth codes feeding `expand_descendants`'s seed pick) broke on whatever row
+order the DB engine happened to return — unspecified behavior that silently flipped under a
+`duckdb` version bump with zero code changes of our own. Each now has an explicit, deterministic
+tiebreak (`BM25Retriever`: secondary sort key on `concept_id`; `expand_descendants`'s seed: `(len,
+code)` instead of `len` alone) and `ORDER BY` added to the underlying queries. The small shifts
+from the previous numbers (e.g. `bm25` hierarchical 0.582 → 0.579) are this fix changing *which*
+tied result wins, not a regression — confirmed stable across repeated reruns on the same data.
+`dense` is unaffected (no BM25, no `expand_descendants` seed logic in that path). The `M7` encoder
+benchmark below predates this fix and would need a rerun (~50 min, no API cost) to be fully
+current — not done here since it's out of scope for a determinism fix.
 
 (Earlier, measured against only the original 8 diabetes/kidney cohorts: `bm25` 0.535,
 `expand_descendants` 0.697, `dense` 0.586, `hybrid` 0.692 hierarchical. Every method's

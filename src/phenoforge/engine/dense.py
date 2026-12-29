@@ -178,7 +178,7 @@ def _embed_concept_rows(
     """
     rows = con.execute(
         "SELECT concept_id, concept_code, concept_name, domain_id, vocabulary_id "
-        "FROM concept WHERE vocabulary_id = ?",
+        "FROM concept WHERE vocabulary_id = ? ORDER BY concept_id",
         [_ICD10CM],
     ).fetchall()
 

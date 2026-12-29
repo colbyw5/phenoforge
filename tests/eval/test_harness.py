@@ -8,7 +8,7 @@ import duckdb
 import pytest
 
 from phenoforge.engine.dense import DenseRetriever
-from phenoforge.eval.harness import match_scores, run_benchmark, score_cohort
+from phenoforge.eval.harness import _predict, match_scores, run_benchmark, score_cohort
 from tests.engine.fake_embedder import fake_embed_fn
 from tests.scripts.conftest import MiniVocab
 
@@ -60,6 +60,31 @@ def test_score_cohort_flags_ground_truth_code_missing_from_vocab(
     result = score_cohort(con, "1", "test cohort", ["E11.21", "Z999.999"], ["E11.21"], "test")
     assert result.unresolvable_ground_truth == ["Z999.999"]
     assert result.coverage == 0.5  # E11.21 matched, Z999.999 contributed 0.0
+
+
+def test_expand_descendants_seed_tiebreak_is_order_independent(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    """Two same-length ground-truth codes must pick the same seed regardless
+    of list order. Before the fix, `min(ground_truth_codes, key=len)` broke
+    ties by first-occurrence, so the same ground-truth *set* in a
+    differently ordered list (e.g. a DB engine returning rows in a
+    different order across versions, with no code change at all) could
+    silently pick a different seed and change expand_descendants' output —
+    this exact nondeterminism was observed across a duckdb 1.5->2.0 bump.
+    "E11.2" (5 chars) and "Z99.9" (5 chars, doesn't exist in the vocab) tie
+    on length; the fix's secondary sort key must always prefer "E11.2"."""
+    forward = _predict(con, "expand_descendants", "cohort", ["E11.2", "Z99.9"], None, None, k=10)  # type: ignore[arg-type]
+    reversed_order = _predict(
+        con,
+        "expand_descendants",
+        "cohort",
+        ["Z99.9", "E11.2"],
+        None,
+        None,
+        k=10,  # type: ignore[arg-type]
+    )
+    assert forward == reversed_order == ["E11.21"]
 
 
 def test_run_benchmark_bm25_and_expand_descendants(
