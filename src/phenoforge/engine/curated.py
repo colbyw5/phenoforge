@@ -215,6 +215,7 @@ def resolve_curated_concepts(
             JOIN concept sn ON sn.concept_id = r.concept_id_1 AND sn.vocabulary_id = ?
             JOIN concept icd ON icd.concept_id = r.concept_id_2 AND icd.vocabulary_id = ?
             WHERE r.relationship_id = 'Mapped from' AND r.concept_id_1 = ?
+            ORDER BY icd.concept_id
             """,
             [_SNOMED, _ICD10CM, item.concept_id],
         ).fetchall()

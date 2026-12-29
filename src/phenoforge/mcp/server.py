@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from phenoforge.engine.curated import find_curated_definition as _find_curated_definition
 from phenoforge.engine.db import DEFAULT_VOCAB_DB_PATH, connect
@@ -29,7 +29,7 @@ from phenoforge.engine.lookup import lookup_by_code
 from phenoforge.engine.models import Concept, ConceptSet
 from phenoforge.engine.retrieval import BM25Retriever
 
-mcp = FastMCP("phenoforge")
+mcp = MCPServer("phenoforge")
 
 _DEFAULT_LIBRARY_DIR = Path("data/phenotype_library")
 _DEFAULT_INDEX_PATH = Path("data/concept_index.lance")

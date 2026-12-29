@@ -159,7 +159,13 @@ def _predict(
     if method == "expand_descendants":
         if not ground_truth_codes:
             return []
-        seed = min(ground_truth_codes, key=len)
+        # Tiebreak on the code itself, not just length: ground_truth_codes'
+        # row order isn't guaranteed stable (no ORDER BY upstream), so two
+        # same-length codes could otherwise pick a different "shortest"
+        # code across runs/DB engine versions with no code change at all —
+        # observed directly across a duckdb 1.5->2.0 upgrade (cohort 647:
+        # "E13.31" vs "E09.31", both valid, same length).
+        seed = min(ground_truth_codes, key=lambda code: (len(code), code))
         return [c.concept_code for c in expand_descendants(con, seed)]
     raise ValueError(f"unknown method: {method}")
 

@@ -40,7 +40,7 @@ class BM25Retriever:
         """
         rows = con.execute(
             "SELECT concept_id, concept_code, concept_name, domain_id, vocabulary_id "
-            "FROM concept WHERE vocabulary_id = ?",
+            "FROM concept WHERE vocabulary_id = ? ORDER BY concept_id",
             [_ICD10CM],
         ).fetchall()
         self._rows = rows
@@ -66,7 +66,14 @@ class BM25Retriever:
             return [], UnmappableTerm(term=query, reason="no BM25 match above threshold")
 
         scores = self._bm25.get_scores(tokens)
-        ranked = sorted(enumerate(scores), key=lambda pair: pair[1], reverse=True)[:k]
+        # Secondary key on concept_id, not just score: a tie (score 0.0 for
+        # an unmatched query is the common case) would otherwise break on
+        # row position in self._rows, which is only stable because the
+        # loading query above has an explicit ORDER BY — this key makes
+        # top-k selection deterministic even if that changes.
+        ranked = sorted(
+            enumerate(scores), key=lambda pair: (pair[1], -self._rows[pair[0]][0]), reverse=True
+        )[:k]
         results = [
             ConceptWithProvenance(
                 concept_id=self._rows[i][0],
