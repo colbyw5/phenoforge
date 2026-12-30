@@ -198,14 +198,14 @@ and the agent are independent consumers of the same engine.
 <summary><strong>Roadmap</strong></summary>
 
 Milestones below (`M1`-`M8`) are development phases, tracked separately from the package's own
-release version (`pyproject.toml`, currently `0.1.0` — one PyPI release so far covers all of
+release version (`pyproject.toml`, currently `0.2.0` — two PyPI releases so far cover all of
 them).
 
 - [x] **M1 — vocabulary layer.** Athena loader, DuckDB schema, hierarchy queries
 - [x] **M2 — retrieval.** BM25, BioLORD-2023 embeddings, LanceDB index, RRF hybrid scoring
 - [x] **M3 — expansion + provenance.** `ConceptSet` model, descendant expansion, and OHDSI PL
       curated matching (small hand-picked demo set — see Setup)
-- [x] **M4 — MCP server.** stdio transport, four tools (see below), Claude Desktop config
+- [x] **M4 — MCP server.** stdio transport, five tools (see below), Claude Desktop config
 - [x] **M5 — eval harness.** Distance-weighted scoring, coverage, over-inclusion penalty;
       curated demo cohorts as ground truth. Decomposition accuracy deferred to `M6` (see
       `phenoforge.eval`) — nothing decomposes a population description yet
