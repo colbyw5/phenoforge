@@ -10,7 +10,7 @@ search, curated OHDSI Phenotype Library matching, an eval harness scoring all of
 curated ground truth, a thin MCP server exposing them all, and a LangGraph agent that decomposes
 a population description, checks curated first, and pauses for human confirmation before
 including anything generated — all work end-to-end against a real Athena download. See
-[Roadmap](#roadmap).
+[Roadmap](#roadmap) and [DESIGN.md](./DESIGN.md) for the reasoning behind these choices.
 
 ## Try it now, no setup
 
@@ -191,7 +191,9 @@ no vocabulary.
 ## Architecture
 
 Three layers — a retrieval engine, a thin MCP server, and a LangGraph agent. The MCP server
-and the agent are independent consumers of the same engine.
+and the agent are independent consumers of the same engine. See [DESIGN.md](./DESIGN.md) for
+why it's laid out this way, what each provenance tier actually does today, and what was
+designed but never built.
 
 <a id="roadmap"></a>
 <details>
