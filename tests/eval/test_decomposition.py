@@ -47,6 +47,15 @@ def test_score_decomposition_resolves_curated_term_perfectly(
     assert result.gap == result.baseline_hierarchical_score - result.decomposed_hierarchical_score
     assert report.mean_gap == result.gap
 
+    # The curated shortcut is exactly what made decomposed_hierarchical_score
+    # a tautological 1.0 above — the generated-only arm never takes it, so
+    # it isn't pinned to 1.0 and is independently comparable to baseline.
+    assert (
+        result.gap_generated_only
+        == result.baseline_hierarchical_score - result.decomposed_generated_only_hierarchical_score
+    )
+    assert report.mean_gap_generated_only == result.gap_generated_only
+
 
 def test_score_decomposition_empty_cases_returns_empty_report(
     mini_vocab: MiniVocab, con: duckdb.DuckDBPyConnection, library_dir: Path
@@ -55,3 +64,4 @@ def test_score_decomposition_empty_cases_returns_empty_report(
 
     assert report.results == []
     assert report.mean_gap == 0.0
+    assert report.mean_gap_generated_only == 0.0

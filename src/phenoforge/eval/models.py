@@ -61,12 +61,28 @@ class DecompositionCaseResult(BaseModel):
         were skipped entirely."
     :ivar decomposed_hierarchical_score: Score from running the real
         ``decompose`` → per-term curated/generated resolution → assemble
-        pipeline, starting from ``population_description``.
+        pipeline, starting from ``population_description``. **Not
+        apples-to-apples with ``baseline_hierarchical_score``**: a term that
+        curated-matches its own test case's cohort returns that cohort's
+        ground-truth codes verbatim, scoring a tautological 1.0 that
+        measures "did curated string-matching fire," not retrieval quality.
+        ``baseline_hierarchical_score`` never gets this shortcut (plain
+        ``hybrid_search``, no curated lookup). Prefer
+        ``decomposed_generated_only_hierarchical_score`` for a clean
+        comparison against the baseline.
+    :ivar decomposed_generated_only_hierarchical_score: Same decomposition
+        pipeline, but every term is resolved via ``hybrid_search`` only —
+        the curated-lookup shortcut above is skipped entirely, so this is
+        directly comparable to ``baseline_hierarchical_score``.
     :ivar gap: ``baseline_hierarchical_score - decomposed_hierarchical_score``.
         Positive means decomposition cost accuracy relative to querying
         with the right term directly; negative means decomposition (e.g.
         splitting into multiple terms) did better than the single-query
-        baseline.
+        baseline. Confounded by the curated shortcut — see
+        ``decomposed_hierarchical_score``.
+    :ivar gap_generated_only: ``baseline_hierarchical_score -
+        decomposed_generated_only_hierarchical_score``, the same comparison
+        with the curated shortcut removed from both arms.
     """
 
     cohort_id: str
@@ -75,7 +91,9 @@ class DecompositionCaseResult(BaseModel):
     seed_terms: list[str] = Field(default_factory=list)
     baseline_hierarchical_score: float
     decomposed_hierarchical_score: float
+    decomposed_generated_only_hierarchical_score: float
     gap: float
+    gap_generated_only: float
 
 
 class DecompositionReport(BaseModel):
@@ -83,11 +101,19 @@ class DecompositionReport(BaseModel):
 
     :ivar results: One result per test case.
     :ivar mean_gap: Mean :attr:`DecompositionCaseResult.gap` across cases —
-        decomposition's average accuracy cost on this test set.
+        decomposition's average accuracy cost on this test set. Confounded
+        by the curated-lookup shortcut — see
+        :attr:`DecompositionCaseResult.decomposed_hierarchical_score`.
+        Prefer :attr:`mean_gap_generated_only`.
+    :ivar mean_gap_generated_only: Mean
+        :attr:`DecompositionCaseResult.gap_generated_only` across cases —
+        the same comparison with the curated shortcut removed from both
+        arms.
     """
 
     results: list[DecompositionCaseResult] = Field(default_factory=list)
     mean_gap: float = 0.0
+    mean_gap_generated_only: float = 0.0
 
 
 class BenchmarkReport(BaseModel):

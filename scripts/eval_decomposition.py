@@ -60,9 +60,18 @@ def main(
             f"decomposed={result.decomposed_hierarchical_score:.3f}  "
             f"gap={result.gap:+.3f}"
         )
+        typer.echo(
+            f"  decomposed (generated-only, no curated shortcut)="
+            f"{result.decomposed_generated_only_hierarchical_score:.3f}  "
+            f"gap_generated_only={result.gap_generated_only:+.3f}"
+        )
         typer.echo("")
 
     typer.echo(f"Mean gap (baseline - decomposed): {report.mean_gap:+.3f}")
+    typer.echo(
+        "Mean gap, generated-only (baseline - decomposed, no curated shortcut): "
+        f"{report.mean_gap_generated_only:+.3f}"
+    )
 
 
 if __name__ == "__main__":
