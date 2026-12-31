@@ -48,6 +48,19 @@ def test_expand_hierarchy_tool(mini_vocab: MiniVocab) -> None:
     assert result.unmappable == []
 
 
+def test_expand_hierarchy_tool_respects_limit(mini_vocab: MiniVocab) -> None:
+    result = server.expand_hierarchy("E11", limit=1)
+    codes = [c.concept_code for c in result.concepts]
+    # expand_descendants orders by ascending depth; E11.2 (depth 1) comes
+    # before E11.21 (depth 2), so truncating to 1 keeps the nearest code.
+    assert codes == ["E11.2"]
+
+
+def test_expand_hierarchy_tool_rejects_non_positive_limit(mini_vocab: MiniVocab) -> None:
+    with pytest.raises(ValueError, match="limit must be >= 1"):
+        server.expand_hierarchy("E11", limit=0)
+
+
 def test_search_concepts_tool(mini_vocab: MiniVocab) -> None:
     result = server.search_concepts("diabetic nephropathy", k=5)
     codes = {c.concept_code for c in result.concepts}
@@ -58,6 +71,11 @@ def test_search_concepts_tool_unmappable(mini_vocab: MiniVocab) -> None:
     result = server.search_concepts("xyzzy plugh quux")
     assert result.concepts == []
     assert len(result.unmappable) == 1
+
+
+def test_search_concepts_tool_rejects_non_positive_k(mini_vocab: MiniVocab) -> None:
+    with pytest.raises(ValueError, match="k must be >= 1"):
+        server.search_concepts("diabetic nephropathy", k=0)
 
 
 def test_find_curated_definition_no_library_configured(mini_vocab: MiniVocab) -> None:

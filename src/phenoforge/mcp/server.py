@@ -149,7 +149,7 @@ def lookup_concept(concept_code: str) -> Concept | None:
 
 
 @mcp.tool()
-def expand_hierarchy(seed_code: str) -> ConceptSet:
+def expand_hierarchy(seed_code: str, limit: int = 100) -> ConceptSet:
     """Expand an ICD-10-CM code to every code beneath it in the billing hierarchy.
 
     For example, expanding ``"E11"`` (Type 2 diabetes mellitus) returns all
@@ -159,12 +159,23 @@ def expand_hierarchy(seed_code: str) -> ConceptSet:
     clinically validated inclusion, and should be treated as ungrounded
     until a human confirms it belongs in the target population.
 
+    A broad or chapter-level ``seed_code`` can have thousands of
+    descendants — ``limit`` caps the response so a single call can't flood
+    a calling LLM client's context, mirroring ``search_concepts``'s ``k``.
+    Results are already ordered by ascending tree depth (see
+    :func:`~phenoforge.engine.expansion.expand_descendants`), so truncating
+    keeps the closest, most relevant descendants.
+
     :param seed_code: An exact ICD-10-CM code to expand from, e.g. ``"E11"``.
-    :returns: All descendant concepts, or an empty set if ``seed_code`` does
-        not exist or has no descendants.
+    :param limit: Maximum number of descendant concepts to return.
+    :returns: All descendant concepts (up to ``limit``), or an empty set if
+        ``seed_code`` does not exist or has no descendants.
     :rtype: ConceptSet
+    :raises ValueError: If ``limit`` is less than 1.
     """
-    return ConceptSet(concepts=expand_descendants(_get_connection(), seed_code))
+    if limit < 1:
+        raise ValueError(f"limit must be >= 1, got {limit}")
+    return ConceptSet(concepts=expand_descendants(_get_connection(), seed_code)[:limit])
 
 
 @mcp.tool()
@@ -183,7 +194,10 @@ def search_concepts(query: str, k: int = 10) -> ConceptSet:
     :returns: Fused, deduplicated results ordered by combined relevance. If
         nothing matches, ``concepts`` is empty and ``unmappable`` explains why.
     :rtype: ConceptSet
+    :raises ValueError: If ``k`` is less than 1.
     """
+    if k < 1:
+        raise ValueError(f"k must be >= 1, got {k}")
     results, unmappable = hybrid_search(_get_retriever(), _get_dense_retriever(), query, k=k)
     return ConceptSet(concepts=results, unmappable=[unmappable] if unmappable else [])
 
