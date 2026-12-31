@@ -200,7 +200,7 @@ designed but never built.
 <summary><strong>Roadmap</strong></summary>
 
 Milestones below (`M1`-`M8`) are development phases, tracked separately from the package's own
-release version (`pyproject.toml`, currently `0.2.0` — two PyPI releases so far cover all of
+release version (`pyproject.toml`, currently `0.2.1` — three PyPI releases so far cover all of
 them).
 
 - [x] **M1 — vocabulary layer.** Athena loader, DuckDB schema, hierarchy queries
