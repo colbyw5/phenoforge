@@ -79,59 +79,98 @@ real, measured improvement, not just a plausible-sounding default.
 
 ## Decomposition eval
 
-Decomposition now has a test case for every bundled cohort (23/23), measured at the same search
-depth the real pipeline actually uses, and on average it helps rather than hurts — but several
-real, distinct failure modes showed up along the way.
+Decomposition has a test case for every bundled cohort (23/23). `scripts/eval_decomposition.py`
+(`phenoforge.eval.decomposition`) compares several arms against the same ground truth; which one
+answers "does splitting a description into multiple terms actually help" depends on what else
+each arm is allowed to do, so this section leads with the one that isolates that question
+cleanly rather than an unqualified single number.
 
-`scripts/eval_decomposition.py` (`phenoforge.eval.decomposition`) compares, per bundled cohort,
-"hybrid search using the cohort's own name directly" against "the real `decompose` step, then
-per-term resolution" — same ground truth, isolating what decomposition costs or saves (phrasing
-drawn from real ClinicalTrials.gov titles/inclusion criteria, not this project's own wording).
+**An earlier version of this section reported a net decomposition benefit. That number was
+confounded** by `find_curated_definition`'s curated-match shortcut: when a decomposed term
+happens to curated-match *that same test case's own cohort*, the decomposed arm gets back that
+cohort's ground-truth codes verbatim — a tautological win that measures "did curated
+string-matching fire," not whether splitting the query helped. The baseline in that comparison
+never got the same shortcut. See CHANGELOG.md.
 
-An internal audit caught this eval defaulting to `k=10` (previously `k=25`) — the earlier number
-measured a wider search than `agent/nodes.py` ever actually uses, silently inflating how good
-decomposition looked. At the corrected depth: mean gap across the original 8 diabetes/kidney
-cases was a near-wash (`+0.019`, `+0.020` on rerun at the old depth); across all 23 at the
-corrected depth, it's **-0.125 to -0.165** across reruns — decomposition still usually *wins*,
-because a single clean condition name (e.g. "atrial fibrillation") curated-matches better than a
-cohort's own longer, more clinical display name (e.g. "Diabetes Mellitus Type 2 or history of
-diabetes") did as a search query.
+**Headline — does splitting help, curated access equal on both sides?** `gap_curated_aware =
+baseline_curated_aware_hierarchical_score - decomposed_hierarchical_score`, where the baseline
+arm also runs the full curated-first/generated-fallback resolution (just on the undecomposed
+cohort name, as a single term) instead of a bare `hybrid_search`. This is the fair comparison:
+both arms can hit the curated shortcut; the only variable left is whether the query was split.
 
-(The mean gap itself isn't perfectly reproducible run-to-run: `decompose_fn` is a real,
-non-deterministic Claude call, so a handful of individual cases' seed terms — and therefore
-scores — shift between reruns even with no code change at all; the *themes* below hold across
-reruns, the exact per-case numbers don't.)
+Mean `gap_curated_aware` across all 23 cohorts: **+0.064** — splitting slightly *hurts* on net.
+But the mean is misleading on its own: **19 of 23 cohorts score exactly `0.000`** (`decompose`
+extracts the same single term the baseline already had, so both arms do identical work). Only 4
+cohorts actually differ:
 
-Individual cases still range widely, and the depth correction itself surfaced a new one:
+| cohort | description | `gap_curated_aware` | direction |
+|---|---|---|---|
+| `40` — Diabetes Mellitus Type 2 or history of diabetes | "patients with type 2 diabetes or a documented history of diabetes" | `-0.687` | splitting scored better, but not a clean win — see below |
+| `775` — First Inflammatory Bowel Disease | "adults with a new diagnosis of inflammatory bowel disease" | `+1.000` | splitting **lost** |
+| `594` — Depressive disorder | "adult patients with major depressive disorder" | `+0.678` | splitting **lost** |
+| `647` — Retinopathy due to diabetes mellitus | "adults with diabetic retinopathy" | `+0.486` | splitting **lost** |
 
-- **Near-duplicate cohorts cause `find_curated_definition` to deliberately refuse to guess.**
-  The library has three "type 2 diabetes" cohorts (`40`, `288`, `503`); a generic decomposed
-  term matching more than one of them falls through to ungrounded `generated` retrieval instead
-  of picking one (by design — see the function's docstring), losing the specificity a longer
-  query carried. Worst case seen: `+0.277` to `+0.404` across reruns (cohort `288`).
-- **A cohort's display name can be misleading relative to what it actually contains.** Cohort
-  `602`, bundled under the name "Anxiety," resolves — via its real SNOMED-to-ICD-10-CM mapping —
-  exclusively to *dementia-with-anxiety* codes (`F01.x4`/`F02.x4`/`F03.x4`), not primary anxiety
-  disorders. The decomposed term `"generalized anxiety disorder"` correctly retrieves the real
-  F41.1 code and its relatives — retrieval works correctly — but scores `0.000` against ground
-  truth that doesn't actually contain it (and at the corrected depth, so does the baseline — both
-  score `0.000` against this cohort now). A curated-library content-quality issue, not a
-  decomposition or retrieval bug, and it likely already depressed `602`'s contribution to the
-  retrieval-only numbers above before this was ever noticed.
-- **Search depth itself changes which cases look solved — and widening the candidate pool
-  narrows this but doesn't close it.** Cohort `775` (inflammatory bowel disease) scored a perfect
-  `1.000` at the old, wider `k=25` depth but `0.000` at the corrected `k=10`. Investigated
-  directly: the seed term "inflammatory bowel disease" has *zero* lexical overlap with any
-  ICD-10-CM concept name at all (the vocabulary only names these codes "Crohn's disease" /
-  "ulcerative colitis") — BM25 contributes nothing, and dense retrieval alone ranks the correct
-  code (`K50.9`) only 5th of 50 candidates, short of cracking the fused top 10 even after
-  `hybrid_search`'s `candidate_k` default was widened from `k` to `5 * k` (above). Widening the
-  pool measurably helped the *baseline* query for this cohort (`0.177` → `0.402`, since the full
-  cohort name has more lexical signal than the bare term) but the decomposed path stays at
-  `0.000` — a genuine vocabulary/terminology-coverage gap (umbrella clinical term vs.
-  disease-specific vocabulary naming), not a bug, and not something a pooling default alone can
-  fix. Left as a documented limitation rather than pursued further (e.g. query synonym
-  expansion), since that's new scope with its own failure modes, not justified by one cohort.
+Investigated directly (real decompose calls, real retrieval, not simulated) — none of the three
+losses are a bug (empty results, a dropped qualifier, or a malformed term); each is real,
+reproducible behavior:
+
+- **`775`**: the decomposed term `"inflammatory bowel disease"` retrieves *zero* Crohn's/UC
+  codes in `hybrid_search`'s top 10 — both BM25 and dense rank "Irritable Bowel Syndrome" and
+  unrelated inflammatory conditions above the correct codes for this exact phrasing. The fuller
+  cohort display name's extra context happens to surface Crohn's disease at rank 7. A genuine
+  BM25/dense ranking gap for this term, not something decomposition broke.
+- **`594`**: the decomposed term `"major depressive disorder"` — clinically the more precise
+  name — top-retrieves `F33.x` codes that aren't actually in cohort `594`'s own curated code list
+  (which resolves, via its real SNOMED-to-ICD-10-CM mapping, only to `F32.A`/`F32.8`/`F32.89`/
+  `F02.83`), so no curated hit registers and it falls back to a worse `generated`-only score. The
+  fuller display name's retrieval ranking happens to surface a cohort-member code instead.
+- **`647`**: the decomposed term `"diabetic retinopathy"` is genuinely ambiguous — its best hit
+  belongs to two *other* diabetes-type-specific cohorts (`288`, `499`) — so
+  `find_curated_definition`'s documented "don't guess between cohorts" rule correctly declines to
+  resolve it and falls back to `generated`-only. The fuller cohort name isn't ambiguous. Splitting
+  loses the disambiguating specificity the fuller description carried.
+
+The apparent win (`40`) is not actually a decomposition win. The two seed terms are `["type 2
+diabetes", "diabetes"]`; `"type 2 diabetes"` curated-matches **cohort `503`** ("Type 2 diabetes
+mellitus") — a different, narrower cohort that happens to own that exact code set — not cohort
+`40`'s own ground truth. The score only looks good because cohort `503`'s codes happen to
+overlap heavily with cohort `40`'s. **Plainly: this benchmark shows no clean decomposition win**
+— the one case that moved in decomposition's favor did so via a cross-cohort curated-match
+coincidence, not because splitting the query itself produced a better search.
+
+**Secondary — ablation with curated access removed from both sides.** `gap_generated_only =
+baseline_hierarchical_score - decomposed_generated_only_hierarchical_score`, where neither arm
+ever calls `find_curated_definition`. Mean: **-0.017**. This isolates decomposition from curated
+matching entirely, but doesn't reflect what a real curated-aware user experiences — real users do
+benefit from curated hits either way, which is exactly what `gap_curated_aware` above accounts
+for and this ablation deliberately removes. Reported for completeness, not as the headline.
+
+**Hedged takeaway:** on this 23-cohort sample, decomposition did not produce a clean win anywhere
+— its one apparent win was a cross-cohort curated-match coincidence, not evidence that splitting
+the query helped — while it hurt on three single-condition cases and was neutral on the other 19.
+This is not evidence that splitting helps; if anything it's a reason to be skeptical of
+decomposition's net value on single-condition descriptions, and inconclusive on genuinely
+multi-condition ones (the only candidate example here doesn't isolate cleanly from the cross-
+cohort coincidence above). See the roadmap's "conditional decomposition" item — still worth
+testing on better examples, just not demonstrated here.
+
+**Known benchmark limitation — some reference cohorts are narrower than their clinical name
+suggests.** Cohort `594` ("Depressive disorder")'s real SNOMED-to-ICD-10-CM mapping excludes
+`F33.x` (recurrent major depressive disorder) entirely, resolving only to `F32.A`/`F32.8`/
+`F32.89`/`F02.83`. A search that correctly retrieves `F33.x` for a depression query scores as
+over-inclusion against this ground truth, when it's arguably still clinically correct. Part of
+every method's measured over-inclusion in this document reflects narrow or idiosyncratic
+curated ground truth, not necessarily retrieval error — this wasn't separated out, so headline
+over-inclusion numbers should be read as "doesn't match this specific curated set," not "is
+clinically wrong."
+
+**Retrieval gap — umbrella clinical terms without their own ICD-10-CM code rank poorly.**
+"Inflammatory bowel disease" is a real umbrella term that OHDSI's own vocabulary resolves to
+disease-specific child codes (`K50.x` Crohn's disease, `K51.x` ulcerative colitis) — it has no
+code of its own. `hybrid_search` has no notion of this umbrella/descendant relationship; it can
+only rank concept *names*, and "inflammatory bowel disease" the term doesn't lexically or
+semantically resolve well to "Crohn's disease" or "ulcerative colitis" by name alone (see
+cohort `775` above). See the roadmap item below.
 
 (Checked separately: none of the 23 bundled cohorts currently have a ground-truth code missing
 from the loaded vocabulary — `unresolvable_ground_truth` exists for exactly this case but had

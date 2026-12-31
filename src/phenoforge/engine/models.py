@@ -18,8 +18,7 @@ class ProvenanceTier(StrEnum):
     """Trust tier for a concept's inclusion in a set.
 
     :cvar CURATED: From the OHDSI Phenotype Library. Use as-is, citing the
-        cohort ID and operating characteristics. Not yet produced by
-        anything in this codebase.
+        cohort ID and operating characteristics.
     :cvar PUBLISHED: From a validated published algorithm in the literature.
         Deferred to a later version — not yet produced by this codebase.
     :cvar GENERATED: From semantic/BM25 retrieval or hierarchy expansion.

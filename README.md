@@ -10,7 +10,7 @@ search, curated OHDSI Phenotype Library matching, an eval harness scoring all of
 curated ground truth, a thin MCP server exposing them all, and a LangGraph agent that decomposes
 a population description, checks curated first, and pauses for human confirmation before
 including anything generated — all work end-to-end against a real Athena download. See
-[Roadmap](#roadmap).
+[Roadmap](#roadmap) and [DESIGN.md](./DESIGN.md) for the reasoning behind these choices.
 
 ## Try it now, no setup
 
@@ -191,21 +191,23 @@ no vocabulary.
 ## Architecture
 
 Three layers — a retrieval engine, a thin MCP server, and a LangGraph agent. The MCP server
-and the agent are independent consumers of the same engine.
+and the agent are independent consumers of the same engine. See [DESIGN.md](./DESIGN.md) for
+why it's laid out this way, what each provenance tier actually does today, and what was
+designed but never built.
 
 <a id="roadmap"></a>
 <details>
 <summary><strong>Roadmap</strong></summary>
 
 Milestones below (`M1`-`M8`) are development phases, tracked separately from the package's own
-release version (`pyproject.toml`, currently `0.1.0` — one PyPI release so far covers all of
+release version (`pyproject.toml`, currently `0.2.1` — three PyPI releases so far cover all of
 them).
 
 - [x] **M1 — vocabulary layer.** Athena loader, DuckDB schema, hierarchy queries
 - [x] **M2 — retrieval.** BM25, BioLORD-2023 embeddings, LanceDB index, RRF hybrid scoring
 - [x] **M3 — expansion + provenance.** `ConceptSet` model, descendant expansion, and OHDSI PL
       curated matching (small hand-picked demo set — see Setup)
-- [x] **M4 — MCP server.** stdio transport, four tools (see below), Claude Desktop config
+- [x] **M4 — MCP server.** stdio transport, five tools (see below), Claude Desktop config
 - [x] **M5 — eval harness.** Distance-weighted scoring, coverage, over-inclusion penalty;
       curated demo cohorts as ground truth. Decomposition accuracy deferred to `M6` (see
       `phenoforge.eval`) — nothing decomposes a population description yet
@@ -234,6 +236,16 @@ Next (no dates — priority, not a schedule):
 4. **RxNorm and LOINC domains**, alongside the current ICD-10-CM-only scope.
 5. **An audit trail for the human-confirmation gate** — `confirm` pauses for review today, but
    nothing records who approved what or persists decisions across runs.
+6. **Conditional decomposition** — a hypothesis, not yet tested: only decompose a population
+   description when it names more than one distinct condition, and pass single-condition
+   descriptions straight to curated-first resolution unsplit. See EVALUATION.md's decomposition
+   eval — on the sample tested, splitting produced no clean win, hurt on three single-condition
+   cases, and was neutral on the rest.
+7. **Map umbrella clinical terms through SNOMED hierarchy, then expand to descendant
+   ICD-10-CM codes.** Terms like "inflammatory bowel disease" have no ICD-10-CM code of their
+   own (only disease-specific children like Crohn's/ulcerative colitis do) and currently rank
+   poorly in `hybrid_search`, which only matches on concept names. See EVALUATION.md's
+   decomposition eval.
 
 Watching: [TypeSafe AI's Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev), a
 schema-constrained "System One Model" that could fit the `decompose` node's structured-output

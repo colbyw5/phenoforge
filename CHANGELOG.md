@@ -3,6 +3,51 @@
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates are when a
 version's tag was cut, not when individual commits landed.
 
+## [0.2.1] - 2026-12-31
+
+A docs-accuracy and hardening pass from a code review done ahead of linking this project
+publicly, plus one real eval-methodology correction. No retrieval behavior changed; numbers in
+README/EVALUATION.md are unchanged except where noted below.
+
+### Added
+- `DESIGN.md`: a concise public design doc covering the problem, key decisions with their
+  rationale, provenance tiers as actually implemented, and what was designed but never built
+  (`CohortLogic`/temporal-rule logic, per-concept proxy state, RxNorm/LOINC domains, the
+  `PUBLISHED` tier). Linked from README.
+- `scripts/count_multi_parent_codes.py` (report-only): quantifies how much of the
+  `hierarchical_score` metric's index-position tree-distance approximation differs from a true
+  BFS shortest path, given that 74% of codes touched by the 23-cohort benchmark have more than
+  one direct parent. Effect is small (-0.009 to -0.019 mean) and the current metric is slightly
+  pessimistic, not inflated — not changed.
+- A `decomposed_generated_only` and a `baseline_curated_aware` arm in the decomposition eval
+  (see "Fixed" below), each with their own gap metric, both surfaced in
+  `scripts/eval_decomposition.py`'s output and `EVALUATION.md`.
+- A graph-level reject-all test (`Command(resume=[])`) confirming only `curated` concepts
+  survive when every `generated` candidate is rejected at the confirmation gate.
+
+### Fixed
+- **Corrected the decomposition eval's headline number.** Earlier versions of EVALUATION.md
+  reported a net decomposition benefit; that gap was confounded by `find_curated_definition`'s
+  curated-match shortcut firing identically for a test case's own cohort on the decomposed side
+  but never on the baseline side. The corrected, curated-access-equalized comparison
+  (`gap_curated_aware`) shows no clean decomposition win on this sample: the one cohort that
+  scored better did so via a cross-cohort curated-match coincidence, not real splitting benefit,
+  and three single-condition cohorts scored worse. See EVALUATION.md's decomposition eval
+  section for the full per-cohort investigation and two documented benchmark limitations found
+  along the way (a narrow reference cohort inflating measured over-inclusion; umbrella clinical
+  terms with no ICD-10-CM code of their own ranking poorly).
+- Stale docs: README said `v0.1.0`/"one PyPI release" and "four tools" after `0.2.0` shipped a
+  second release and a fifth tool; `ProvenanceTier.CURATED`'s docstring claimed it was "not yet
+  produced by anything in this codebase," which stopped being true as of `engine/curated.py`.
+- `DECISIONS.md` (local-only) said `explain_inclusion` was dropped in favor of the agent's
+  confirmation-gate UI; it was actually built and shipped as the fifth MCP tool. Corrected, and
+  carried forward accurately into the new public `DESIGN.md`.
+
+### Changed
+- **Hardened the MCP boundary.** `expand_hierarchy` had no result cap — added `limit: int = 100`
+  mirroring `search_concepts`'s `k`. Both `limit` and `k` now raise `ValueError` if given a value
+  less than 1, instead of silently returning something unintended.
+
 ## [0.2.0] - 2026-12-29
 
 **The headline numbers in README/EVALUATION.md as of this release are measured on this

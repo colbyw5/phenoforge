@@ -66,6 +66,41 @@ def test_interrupt_resume_confirms_and_rejects_candidates(
     assert unmappable_terms  # at least the rejection reasons carried through
 
 
+def test_interrupt_resume_reject_all_leaves_only_curated(
+    con: duckdb.DuckDBPyConnection, library_dir: Path, fake_decompose_fn: DecomposeFn
+):
+    from langgraph.types import Command
+
+    graph = build_graph(con, library_dir, decompose_fn=fake_decompose_fn, dense=None)
+    config = _config()
+
+    paused = graph.invoke(
+        {"population_description": "adults with diabetic nephropathy and some other condition"},
+        config=config,
+    )
+    assert "__interrupt__" in paused
+    pending = paused["__interrupt__"][0].value["pending"]
+    assert pending
+
+    result = graph.invoke(Command(resume=[]), config=config)
+
+    final = result["final_concept_set"]
+    tiers = {c.tier for c in final.concepts}
+    assert tiers == {ProvenanceTier.CURATED}
+    assert "E11.21" in {c.concept_code for c in final.concepts}  # the curated match survives
+    rejected_codes = {p["concept_code"] for p in pending}
+    assert not rejected_codes & {c.concept_code for c in final.concepts}
+    # every pending candidate was rejected (resume=[]), so each must show up
+    # as a rejection in unmappable, alongside UNRESOLVING_TERM's own curated-miss entry.
+    assert {u.reason for u in final.unmappable} == {
+        "generated candidate rejected on review",
+        "no bundled cohort matches this query",
+    }
+    assert len(
+        [u for u in final.unmappable if u.reason == "generated candidate rejected on review"]
+    ) == len(pending)
+
+
 def test_generate_falls_back_to_bm25_without_error(
     con: duckdb.DuckDBPyConnection, library_dir: Path, fake_decompose_fn: DecomposeFn
 ):
