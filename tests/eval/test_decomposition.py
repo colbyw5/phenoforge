@@ -47,6 +47,18 @@ def test_score_decomposition_resolves_curated_term_perfectly(
     assert result.gap == result.baseline_hierarchical_score - result.decomposed_hierarchical_score
     assert report.mean_gap == result.gap
 
+    # The cohort's own display name ("Diabetic nephropathy demo cohort")
+    # curated-matches cohort "1" too, same as RESOLVING_TERM does, so the
+    # curated-aware baseline also scores a perfect 1.0 here -- this fixture
+    # can't show a *gap* curated_aware != 0, but the formula must still
+    # hold exactly.
+    assert result.baseline_curated_aware_hierarchical_score == 1.0
+    assert (
+        result.gap_curated_aware
+        == result.baseline_curated_aware_hierarchical_score - result.decomposed_hierarchical_score
+    )
+    assert report.mean_gap_curated_aware == result.gap_curated_aware
+
     # The curated shortcut is exactly what made decomposed_hierarchical_score
     # a tautological 1.0 above — the generated-only arm never takes it, so
     # it isn't pinned to 1.0 and is independently comparable to baseline.
@@ -64,4 +76,5 @@ def test_score_decomposition_empty_cases_returns_empty_report(
 
     assert report.results == []
     assert report.mean_gap == 0.0
+    assert report.mean_gap_curated_aware == 0.0
     assert report.mean_gap_generated_only == 0.0

@@ -58,18 +58,28 @@ def main(
         typer.echo(
             f"  baseline={result.baseline_hierarchical_score:.3f}  "
             f"decomposed={result.decomposed_hierarchical_score:.3f}  "
-            f"gap={result.gap:+.3f}"
+            f"gap={result.gap:+.3f}  (confounded by curated shortcut, see below)"
         )
         typer.echo(
-            f"  decomposed (generated-only, no curated shortcut)="
+            f"  baseline_curated_aware={result.baseline_curated_aware_hierarchical_score:.3f}  "
+            f"gap_curated_aware={result.gap_curated_aware:+.3f}  "
+            f"(curated access on both sides -- isolates splitting)"
+        )
+        typer.echo(
+            f"  decomposed_generated_only="
             f"{result.decomposed_generated_only_hierarchical_score:.3f}  "
-            f"gap_generated_only={result.gap_generated_only:+.3f}"
+            f"gap_generated_only={result.gap_generated_only:+.3f}  "
+            f"(curated access on neither side)"
         )
         typer.echo("")
 
-    typer.echo(f"Mean gap (baseline - decomposed): {report.mean_gap:+.3f}")
+    typer.echo(f"Mean gap (baseline - decomposed, confounded): {report.mean_gap:+.3f}")
     typer.echo(
-        "Mean gap, generated-only (baseline - decomposed, no curated shortcut): "
+        "Mean gap, curated-aware (does splitting help, curated access on both sides): "
+        f"{report.mean_gap_curated_aware:+.3f}"
+    )
+    typer.echo(
+        "Mean gap, generated-only (curated access on neither side): "
         f"{report.mean_gap_generated_only:+.3f}"
     )
 

@@ -20,21 +20,38 @@ not human review). The gap between those two scores, against the *same*
 ground truth, is what decomposition costs — or saves, if splitting a
 description into multiple terms does better than one query.
 
-**The curated-lookup comparison above is not apples-to-apples, and this
-module reports a second, clean one alongside it.** The decomposed arm's
-per-term resolution checks
-:func:`~phenoforge.engine.curated.find_curated_definition` first — the
-*same* bundled library used as this test case's own ground truth. When a
-decomposed term curated-matches its own cohort, the "decomposed" codes
-become that cohort's ground-truth codes verbatim, scoring a tautological
-1.0 that measures whether curated string-matching fired, not whether
-decomposition improved retrieval. The baseline arm never gets this
-shortcut — it only ever calls ``hybrid_search`` on the raw cohort name.
-:func:`_resolve_terms_generated_only` removes the shortcut from the
-decomposed arm too (``hybrid_search`` only, no curated lookup), giving a
-``*_generated_only`` score and gap that are genuinely comparable to the
-baseline. Both are reported; only the ``*_generated_only`` numbers should
-be read as "does decomposition help retrieval."
+**The curated-lookup comparison above is not apples-to-apples for isolating
+decomposition, and this module reports two more alongside it, each
+answering a different question:**
+
+- ``decomposed_hierarchical_score`` (curated-first, generated-fallback per
+  decomposed term) is the production-faithful number — it mirrors
+  ``agent/nodes.py``'s real ``check_curated``/``generate`` behavior exactly,
+  so its *absolute* value answers "what does a real user typing this
+  description actually get back." A curated hit here is the system working
+  as designed, not a measurement artifact.
+- It is, however, a bad ingredient for a *gap* against
+  ``baseline_hierarchical_score`` (plain ``hybrid_search`` on the raw
+  cohort name, no curated lookup at all): when a decomposed term
+  curated-matches its own cohort, the "decomposed" codes become that
+  cohort's own ground-truth codes verbatim, scoring a tautological 1.0 —
+  that gap mixes "decomposition helped" with "curated matching exists",
+  and the baseline never gets a chance at the latter.
+- :func:`_resolve_terms_generated_only` (``hybrid_search`` only, no
+  curated lookup, for both the decomposed terms and — via
+  ``baseline_hierarchical_score`` itself — the undecomposed query) removes
+  curated access from *both* sides, giving a gap that isolates
+  decomposition from curated matching entirely — but at the cost of no
+  longer reflecting what a real curated-aware user actually experiences.
+- ``baseline_curated_aware_hierarchical_score`` (curated-first,
+  generated-fallback on the *undecomposed* cohort name as a single term —
+  i.e. the same production path as the decomposed arm, just skipping
+  ``decompose``) gives both arms curated access equally. ``gap_curated_aware
+  = baseline_curated_aware_hierarchical_score -
+  decomposed_hierarchical_score`` is the cleanest answer to "does
+  splitting the query into multiple terms help, given a real user who
+  benefits from curated matching either way" — the comparison this module
+  exists to make.
 """
 
 from __future__ import annotations
@@ -347,6 +364,18 @@ def score_decomposition(
             con, case.cohort_id, cohort_name, ground_truth_codes, baseline_codes, "baseline"
         ).hierarchical_score
 
+        baseline_curated_aware_codes = _resolve_terms(
+            con, [cohort_name], library_dir, bm25, dense, fanout_threshold, k
+        )
+        baseline_curated_aware_score = score_cohort(
+            con,
+            case.cohort_id,
+            cohort_name,
+            ground_truth_codes,
+            baseline_curated_aware_codes,
+            "baseline_curated_aware",
+        ).hierarchical_score
+
         seed_terms = decompose_fn(case.population_description)
         decomposed_codes = _resolve_terms(
             con, seed_terms, library_dir, bm25, dense, fanout_threshold, k
@@ -372,17 +401,25 @@ def score_decomposition(
                 population_description=case.population_description,
                 seed_terms=seed_terms,
                 baseline_hierarchical_score=baseline_score,
+                baseline_curated_aware_hierarchical_score=baseline_curated_aware_score,
                 decomposed_hierarchical_score=decomposed_score,
                 decomposed_generated_only_hierarchical_score=generated_only_score,
                 gap=baseline_score - decomposed_score,
+                gap_curated_aware=baseline_curated_aware_score - decomposed_score,
                 gap_generated_only=baseline_score - generated_only_score,
             )
         )
 
     mean_gap = sum(r.gap for r in results) / len(results) if results else 0.0
+    mean_gap_curated_aware = (
+        sum(r.gap_curated_aware for r in results) / len(results) if results else 0.0
+    )
     mean_gap_generated_only = (
         sum(r.gap_generated_only for r in results) / len(results) if results else 0.0
     )
     return DecompositionReport(
-        results=results, mean_gap=mean_gap, mean_gap_generated_only=mean_gap_generated_only
+        results=results,
+        mean_gap=mean_gap,
+        mean_gap_curated_aware=mean_gap_curated_aware,
+        mean_gap_generated_only=mean_gap_generated_only,
     )

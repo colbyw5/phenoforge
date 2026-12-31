@@ -57,32 +57,50 @@ class DecompositionCaseResult(BaseModel):
     :ivar population_description: The free-text input fed to ``decompose``.
     :ivar seed_terms: What ``decompose`` actually extracted.
     :ivar baseline_hierarchical_score: Hybrid search's score using the
-        cohort's own display name as the query directly — "if decomposition
-        were skipped entirely."
+        cohort's own display name as the query directly, no curated lookup
+        at all — "if decomposition were skipped and curated matching
+        didn't exist."
+    :ivar baseline_curated_aware_hierarchical_score: Curated-first,
+        generated-fallback resolution (the same production path
+        ``decomposed_hierarchical_score`` uses) on the *undecomposed*
+        cohort name as a single term — "if decomposition specifically were
+        skipped, but curated matching still ran." Directly comparable to
+        ``decomposed_hierarchical_score`` since both get curated access;
+        see ``gap_curated_aware``.
     :ivar decomposed_hierarchical_score: Score from running the real
         ``decompose`` → per-term curated/generated resolution → assemble
-        pipeline, starting from ``population_description``. **Not
-        apples-to-apples with ``baseline_hierarchical_score``**: a term that
-        curated-matches its own test case's cohort returns that cohort's
-        ground-truth codes verbatim, scoring a tautological 1.0 that
-        measures "did curated string-matching fire," not retrieval quality.
-        ``baseline_hierarchical_score`` never gets this shortcut (plain
-        ``hybrid_search``, no curated lookup). Prefer
-        ``decomposed_generated_only_hierarchical_score`` for a clean
-        comparison against the baseline.
+        pipeline, starting from ``population_description``. Production-
+        faithful — mirrors ``agent/nodes.py``'s real
+        ``check_curated``/``generate`` behavior exactly, so its *absolute*
+        value answers "what does a real user actually get back." **Not
+        apples-to-apples as a gap against ``baseline_hierarchical_score``**:
+        a term that curated-matches its own test case's cohort returns that
+        cohort's ground-truth codes verbatim, scoring a tautological 1.0
+        that measures "did curated string-matching fire," not whether
+        splitting the query helped. Use ``gap_curated_aware`` (curated
+        access on both sides) to isolate decomposition's effect, or
+        ``gap_generated_only`` (curated access on neither side) to isolate
+        it the other way.
     :ivar decomposed_generated_only_hierarchical_score: Same decomposition
         pipeline, but every term is resolved via ``hybrid_search`` only —
         the curated-lookup shortcut above is skipped entirely, so this is
-        directly comparable to ``baseline_hierarchical_score``.
+        directly comparable to ``baseline_hierarchical_score``. Removes
+        curated access from decomposition entirely — doesn't reflect what
+        a real curated-aware user experiences, but isolates decomposition
+        from curated matching from the other direction than
+        ``gap_curated_aware``.
     :ivar gap: ``baseline_hierarchical_score - decomposed_hierarchical_score``.
-        Positive means decomposition cost accuracy relative to querying
-        with the right term directly; negative means decomposition (e.g.
-        splitting into multiple terms) did better than the single-query
-        baseline. Confounded by the curated shortcut — see
-        ``decomposed_hierarchical_score``.
+        Confounded by the curated shortcut — see
+        ``decomposed_hierarchical_score``. Kept for continuity with earlier
+        reports; prefer ``gap_curated_aware``.
+    :ivar gap_curated_aware: ``baseline_curated_aware_hierarchical_score -
+        decomposed_hierarchical_score``. Both arms get curated access
+        equally; the only difference is whether the query was split into
+        multiple terms. This is the cleanest answer to "does splitting the
+        query help a real, curated-aware user."
     :ivar gap_generated_only: ``baseline_hierarchical_score -
         decomposed_generated_only_hierarchical_score``, the same comparison
-        with the curated shortcut removed from both arms.
+        with curated access removed from both arms instead of equalized.
     """
 
     cohort_id: str
@@ -90,9 +108,11 @@ class DecompositionCaseResult(BaseModel):
     population_description: str
     seed_terms: list[str] = Field(default_factory=list)
     baseline_hierarchical_score: float
+    baseline_curated_aware_hierarchical_score: float
     decomposed_hierarchical_score: float
     decomposed_generated_only_hierarchical_score: float
     gap: float
+    gap_curated_aware: float
     gap_generated_only: float
 
 
@@ -100,19 +120,23 @@ class DecompositionReport(BaseModel):
     """Aggregate report across every decomposition test case.
 
     :ivar results: One result per test case.
-    :ivar mean_gap: Mean :attr:`DecompositionCaseResult.gap` across cases —
-        decomposition's average accuracy cost on this test set. Confounded
-        by the curated-lookup shortcut — see
+    :ivar mean_gap: Mean :attr:`DecompositionCaseResult.gap` across cases.
+        Confounded by the curated-lookup shortcut — see
         :attr:`DecompositionCaseResult.decomposed_hierarchical_score`.
-        Prefer :attr:`mean_gap_generated_only`.
+        Prefer :attr:`mean_gap_curated_aware`.
+    :ivar mean_gap_curated_aware: Mean
+        :attr:`DecompositionCaseResult.gap_curated_aware` across cases —
+        decomposition's effect with curated access equalized on both
+        sides. The cleanest "does splitting the query help" number.
     :ivar mean_gap_generated_only: Mean
         :attr:`DecompositionCaseResult.gap_generated_only` across cases —
-        the same comparison with the curated shortcut removed from both
-        arms.
+        the same question with curated access removed from both sides
+        instead of equalized.
     """
 
     results: list[DecompositionCaseResult] = Field(default_factory=list)
     mean_gap: float = 0.0
+    mean_gap_curated_aware: float = 0.0
     mean_gap_generated_only: float = 0.0
 
 
