@@ -234,6 +234,16 @@ Next (no dates — priority, not a schedule):
 4. **RxNorm and LOINC domains**, alongside the current ICD-10-CM-only scope.
 5. **An audit trail for the human-confirmation gate** — `confirm` pauses for review today, but
    nothing records who approved what or persists decisions across runs.
+6. **Conditional decomposition** — a hypothesis, not yet tested: only decompose a population
+   description when it names more than one distinct condition, and pass single-condition
+   descriptions straight to curated-first resolution unsplit. See EVALUATION.md's decomposition
+   eval — on the sample tested, splitting produced no clean win, hurt on three single-condition
+   cases, and was neutral on the rest.
+7. **Map umbrella clinical terms through SNOMED hierarchy, then expand to descendant
+   ICD-10-CM codes.** Terms like "inflammatory bowel disease" have no ICD-10-CM code of their
+   own (only disease-specific children like Crohn's/ulcerative colitis do) and currently rank
+   poorly in `hybrid_search`, which only matches on concept names. See EVALUATION.md's
+   decomposition eval.
 
 Watching: [TypeSafe AI's Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev), a
 schema-constrained "System One Model" that could fit the `decompose` node's structured-output

@@ -3,6 +3,16 @@
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates are when a
 version's tag was cut, not when individual commits landed.
 
+## [Unreleased]
+
+### Fixed
+- **Corrected the decomposition eval's headline number.** Earlier versions of EVALUATION.md
+  reported a net decomposition benefit; that gap was confounded by `find_curated_definition`'s
+  curated-match shortcut firing identically for a test case's own cohort on the decomposed side
+  but never on the baseline side. The corrected, curated-access-equalized comparison
+  (`gap_curated_aware`) shows splitting slightly hurts on net across 23 cohorts, concentrated in
+  4 cases — see EVALUATION.md's decomposition eval section.
+
 ## [0.2.0] - 2026-12-29
 
 **The headline numbers in README/EVALUATION.md as of this release are measured on this
