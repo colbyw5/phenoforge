@@ -118,6 +118,19 @@ tradeoff hasn't been made yet.
 - **The human-confirmation gate has no audit trail.** `confirm` pauses for review, but nothing
   records who approved what or persists decisions across runs — each CLI invocation starts a
   fresh thread with no memory of past confirmations.
+- **Rejections are logged by term, not by code.** `assemble` records a rejected `generated`
+  candidate as `UnmappableTerm(term=candidate.term, ...)` — if two candidates for the same term
+  get rejected, both log entries are indistinguishable, and nothing in the output says which
+  specific `concept_code` was rejected.
+- **A code that's both curated-included and separately generated-and-rejected shows up in both
+  places at once.** `assemble`'s rejection branch doesn't check whether the same `concept_id`
+  already made it into `concepts` via a different (curated) term before logging the rejection —
+  so the final `ConceptSet` can include a code and simultaneously list it as rejected, with
+  nothing reconciling the two.
+- **A cohort with zero resolved ground-truth codes would score a vacuous perfect `1.0` coverage**
+  (`set_coverage`'s documented behavior for `n_ground_truth == 0`) — checked directly: none of
+  the 23 bundled cohorts are currently affected, but nothing would catch it if a future cohort
+  (e.g. one entirely dropped by the fan-out guard) hit this case.
 
 ## Decomposition eval
 
