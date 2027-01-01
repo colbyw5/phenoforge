@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from phenoforge.agent.graph import build_graph
 from phenoforge.agent.nodes import DecomposeFn
@@ -64,6 +65,29 @@ def test_interrupt_resume_confirms_and_rejects_candidates(
     if rejected_codes:
         assert "generated candidate rejected on review" in {u.reason for u in final.unmappable}
     assert unmappable_terms  # at least the rejection reasons carried through
+
+
+def test_interrupt_resume_rejects_non_list_value(
+    con: duckdb.DuckDBPyConnection, library_dir: Path, fake_decompose_fn: DecomposeFn
+):
+    """A bare string resume (``Command(resume="E11.21")`` instead of
+    ``Command(resume=["E11.21"])``) must raise, not silently iterate into
+    one-character "codes" that match nothing."""
+    from langgraph.types import Command
+
+    graph = build_graph(con, library_dir, decompose_fn=fake_decompose_fn, dense=None)
+    config = _config()
+
+    paused = graph.invoke(
+        {"population_description": "adults with diabetic nephropathy and some other condition"},
+        config=config,
+    )
+    assert "__interrupt__" in paused
+    pending = paused["__interrupt__"][0].value["pending"]
+    accepted_code = pending[0]["concept_code"]
+
+    with pytest.raises(TypeError, match="resume value must be a list"):
+        graph.invoke(Command(resume=accepted_code), config=config)
 
 
 def test_interrupt_resume_reject_all_leaves_only_curated(

@@ -190,9 +190,20 @@ def confirm(state: CohortAssemblyState) -> dict[str, object]:
     conditional edge route straight to ``assemble`` in the all-curated case
     without ever reaching this node, but staying defensive here too.
 
+    The resume value is validated as an actual ``list[str]``, not just type
+    hinted as one: ``interrupt()`` hands back whatever the caller passed to
+    ``Command(resume=...)`` with no runtime check of its own, and a caller
+    passing a bare string instead of a single-element list (an easy mistake
+    — ``Command(resume="E11.21")`` instead of ``Command(resume=["E11.21"])``)
+    would otherwise iterate into one-character "codes" in
+    :func:`assemble`'s ``set(state.confirmed_codes)``, silently matching no
+    real candidate and rejecting everything, with no error anywhere to say
+    why.
+
     :param state: Current graph state; reads ``pending_candidates``.
     :returns: Partial state update: ``{"confirmed_codes": [...]}``.
     :rtype: dict[str, object]
+    :raises TypeError: If the resume value is not a ``list`` of ``str``.
     """
     if not state.pending_candidates:
         return {"confirmed_codes": []}
@@ -207,7 +218,14 @@ def confirm(state: CohortAssemblyState) -> dict[str, object]:
             for c in state.pending_candidates
         ]
     }
-    accepted_codes: list[str] = interrupt(payload)
+    accepted_codes = interrupt(payload)
+    if not isinstance(accepted_codes, list) or not all(
+        isinstance(code, str) for code in accepted_codes
+    ):
+        raise TypeError(
+            "confirm() resume value must be a list[str] of accepted concept_codes "
+            f"(Command(resume=[...])), got {accepted_codes!r}"
+        )
     return {"confirmed_codes": accepted_codes}
 
 
