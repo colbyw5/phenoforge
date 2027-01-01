@@ -246,6 +246,12 @@ Next (no dates — priority, not a schedule):
    own (only disease-specific children like Crohn's/ulcerative colitis do) and currently rank
    poorly in `hybrid_search`, which only matches on concept names. See EVALUATION.md's
    decomposition eval.
+8. **Re-evaluate `dense` vs. `hybrid` as the default on a held-out split.** At the product's
+   real search depth, `dense` alone currently scores best on the 23-cohort benchmark (see
+   Validation and limitations below) — but every setting going into that number, including
+   `hybrid`'s own fusion weight, was tuned on that same benchmark with no held-out split. Not
+   acted on yet: switching the default based on a number that settings were tuned against would
+   repeat the same methodology gap it would be trying to fix.
 
 Watching: [TypeSafe AI's Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev), a
 schema-constrained "System One Model" that could fit the `decompose` node's structured-output
