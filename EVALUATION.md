@@ -18,39 +18,79 @@ not here. See `CHANGELOG.md` for the full `v0.1.0` -> `v0.2.0` diff.
 
 | method | coverage | over-inclusion | hierarchical |
 |---|---|---|---|
+| `bm25` | 0.664 | 0.424 | 0.563 |
+| `dense` | 0.808 | 0.357 | **0.702** |
+| `hybrid` (0.5/0.5) | 0.734 | 0.321 | 0.668 |
+
+These are the three real, query-based methods — each takes only the cohort's own display name
+as input, the same as a real caller would give `search_concepts`. **`dense` alone currently
+scores best**, not `hybrid`; see "Known benchmark limitation" below before reading too much into
+that ordering.
+
+**Corrected from an earlier `k=25` to `k=10` (this table, 2027-01-01) — `run_benchmark` was
+searching deeper than the product ever does.** The agent's `generate` node and the MCP server's
+`search_concepts` both default to `k=10`; `run_benchmark` defaulted to `k=25`, silently measuring
+a wider search — the same mismatch class already found and fixed once in the decomposition eval,
+never checked here until a code review caught it. The effect wasn't cosmetic. At `k=25`:
+
+| method | coverage | over-inclusion | hierarchical |
+|---|---|---|---|
 | `bm25` | 0.754 | 0.444 | 0.579 |
-| `expand_descendants` | 0.638 | 0.124 | 0.670 |
-| `dense` | 0.828 | 0.541 | 0.577 |
+| `dense` | 0.834 | 0.541 | 0.579 |
 | `hybrid` (0.5/0.5) | 0.872 | 0.441 | 0.647 |
 
-`bm25`/`expand_descendants`/`hybrid` above (2026-12-29) reflect a determinism fix: several SQL
-queries feeding these methods had no `ORDER BY`, so ties (two equal-score BM25 results; two
-same-length ground-truth codes feeding `expand_descendants`'s seed pick) broke on whatever row
-order the DB engine happened to return — unspecified behavior that silently flipped under a
-`duckdb` version bump with zero code changes of our own. Each now has an explicit, deterministic
-tiebreak (`BM25Retriever`: secondary sort key on `concept_id`; `expand_descendants`'s seed: `(len,
-code)` instead of `len` alone) and `ORDER BY` added to the underlying queries. The small shifts
-from the previous numbers (e.g. `bm25` hierarchical 0.582 → 0.579) are this fix changing *which*
-tied result wins, not a regression — confirmed stable across repeated reruns on the same data.
-`dense` is unaffected (no BM25, no `expand_descendants` seed logic in that path). The `M7` encoder
-benchmark below predates this fix and would need a rerun (~50 min, no API cost) to be fully
-current — not done here since it's out of scope for a determinism fix.
+At the wider, product-inaccurate depth, `hybrid` looked best; at the depth the product actually
+uses, `dense` does, and by a clear margin (0.702 vs 0.668) — over-inclusion drops faster than
+coverage does for both `dense` and `hybrid` as the candidate pool narrows to 10, but it drops
+*more* for `dense`. `bm25` gets worse across the board at the corrected depth (0.579 → 0.563).
+This doesn't mean `hybrid` is a bad default — dense-only loses the exact-string/rare-term/code-
+fragment matches BM25 exists for, which this 23-cohort benchmark's free-text cohort-name queries
+don't happen to exercise much — but the benchmark's own headline number no longer supports
+`hybrid` as the best *measured* method, and this document shouldn't imply otherwise.
 
-(Earlier, measured against only the original 8 diabetes/kidney cohorts: `bm25` 0.535,
-`expand_descendants` 0.697, `dense` 0.586, `hybrid` 0.692 hierarchical. Every method's
-hierarchical score moved when the set broadened — `hybrid` down from 0.692 to 0.634 (since
-corrected to 0.654, see below), `expand_descendants` down from 0.697 to 0.667 — concrete
-evidence that the original 8-cohort numbers were narrower than they looked, not a general
-ICD-10-CM retrieval benchmark.)
+`expand_descendants` is a ground-truth-seeded oracle measurement, not a fourth peer method —
+see "Known benchmark limitation" immediately below for why it isn't in the table above at all.
 
-`hybrid`'s own numbers above reflect a later fix: `hybrid_search`'s candidate pool (how many
-results each of BM25/dense considers *before* RRF fusion) used to default to `k` itself — the
-same number controlling how many fused results come back — so a concept ranked just outside `k`
-in one sub-retriever was invisible to fusion even when it would have won easily once pooled.
-Found via cohort `775` (below); fixed by decoupling the default (`candidate_k` now defaults to
-`5 * k`, still overridable). Measured before/after on this same benchmark: coverage unchanged
-(`0.873`), over-inclusion down `0.480` → `0.436`, hierarchical score up `0.634` → `0.654` — a
-real, measured improvement, not just a plausible-sounding default.
+### Known benchmark limitation: `expand_descendants` is given the answer
+
+An earlier version of this table included a fourth row, `expand_descendants`, scoring `0.670`
+hierarchical — higher than every real method above at either depth. **That score doesn't mean
+hierarchy expansion beats dense or hybrid search.** `run_benchmark` seeds `expand_descendants`
+from the shortest code in the cohort's own ground truth (`eval/harness.py`'s `_predict`), then
+expands that code's hierarchy — unlike `bm25`/`dense`/`hybrid`, which only ever see the cohort's
+free-text display name, `expand_descendants` is handed one of the answers directly. It measures
+a real but different question: given one already-correct code (as a caller of the
+`expand_hierarchy` MCP tool would already have, from a prior curated or generated hit), how much
+of the rest of the cohort does pure hierarchy expansion recover? That's useful to know, but it
+isn't a text-query retrieval method and was never a fair comparison against the three that are.
+Measured, unaffected by the `k` fix above (it doesn't take a `k` parameter): coverage `0.638`,
+over-inclusion `0.124`, hierarchical `0.670`.
+
+`dense`/`hybrid`'s numbers above also reflect two earlier fixes, both still in effect: a
+determinism fix (explicit tiebreaks added to previously-unordered SQL, so results no longer
+silently depended on DB engine row order) and a candidate-pool fix (`hybrid_search`'s
+pre-fusion candidate pool used to default to `k` itself rather than `5 * k`, so a concept ranked
+just outside `k` in one sub-retriever was invisible to fusion even when pooling would have
+surfaced it — found via cohort `775`, fixed by decoupling the default). Both predate, and are
+independent of, the `k=25` → `k=10` fix above.
+
+(Earlier, measured against only the original 8 diabetes/kidney cohorts, before the library
+broadened to 23: `bm25` 0.535, `dense` 0.586, `hybrid` 0.692, `expand_descendants` 0.697
+hierarchical, all at the since-corrected `k=25` depth — kept here only as a historical data
+point, not comparable to any number above.)
+
+### Known benchmark limitation: settings were tuned on the same cohorts being reported on
+
+The fusion weight (`dense_weight`, swept in `scripts/sweep_hybrid_weights.py`), the
+`hybrid_search` candidate-pool multiplier, and the embedding model (`scripts/compare_encoders.py`,
+see `M7` below) were all chosen by measuring against these same 23 cohorts — the identical set
+every number in this document reports results on. There is no held-out split. This means every
+number above should be read as "best observed on this specific benchmark," not as an estimate of
+performance on unseen population descriptions; a setting genuinely overfit to these 23 cohorts'
+particular phrasing would look exactly as good here as a setting that generalizes. Disclosed
+rather than fixed for this release — holding out a defensible split from 23 cohorts (already a
+small benchmark, see below) trades measurement precision for generalization evidence, and that
+tradeoff hasn't been made yet.
 
 ## What this does and doesn't establish
 
@@ -60,10 +100,12 @@ real, measured improvement, not just a plausible-sounding default.
   performance on conditions still absent from the set, rare diseases, or codes with sparse/
   ambiguous natural-language descriptions.
 - **Over-inclusion is the dominant error mode, not coverage.** Every method pulls in more codes
-  than the curated ground truth (dense and hybrid worst: ~0.48-0.54 over-inclusion against
-  ~0.83-0.87 coverage) — the system errs toward casting a wide net and relying on human review
-  to reject false positives, not toward silently missing codes. Anyone using the `generated`
-  tier should expect to reject a meaningful fraction of what it returns, not rubber-stamp it.
+  than the curated ground truth (`bm25` worst at the product-matching `k=10` depth: 0.424
+  over-inclusion against 0.664 coverage; `dense`/`hybrid` similar, ~0.32-0.36 over-inclusion
+  against ~0.73-0.81 coverage) — the system errs toward casting a wide net and relying on human
+  review to reject false positives, not toward silently missing codes. Anyone using the
+  `generated` tier should expect to reject a meaningful fraction of what it returns, not
+  rubber-stamp it.
 - **Curated-tier coverage is still narrow by construction.** 23 cohorts out of the library's
   ~1,100 are bundled; any population description outside them falls through entirely to the
   unverified `generated` tier. Separately, SNOMED-to-ICD-10-CM resolution deliberately drops
@@ -76,6 +118,19 @@ real, measured improvement, not just a plausible-sounding default.
 - **The human-confirmation gate has no audit trail.** `confirm` pauses for review, but nothing
   records who approved what or persists decisions across runs — each CLI invocation starts a
   fresh thread with no memory of past confirmations.
+- **Rejections are logged by term, not by code.** `assemble` records a rejected `generated`
+  candidate as `UnmappableTerm(term=candidate.term, ...)` — if two candidates for the same term
+  get rejected, both log entries are indistinguishable, and nothing in the output says which
+  specific `concept_code` was rejected.
+- **A code that's both curated-included and separately generated-and-rejected shows up in both
+  places at once.** `assemble`'s rejection branch doesn't check whether the same `concept_id`
+  already made it into `concepts` via a different (curated) term before logging the rejection —
+  so the final `ConceptSet` can include a code and simultaneously list it as rejected, with
+  nothing reconciling the two.
+- **A cohort with zero resolved ground-truth codes would score a vacuous perfect `1.0` coverage**
+  (`set_coverage`'s documented behavior for `n_ground_truth == 0`) — checked directly: none of
+  the 23 bundled cohorts are currently affected, but nothing would catch it if a future cohort
+  (e.g. one entirely dropped by the fan-out guard) hit this case.
 
 ## Decomposition eval
 
@@ -202,6 +257,13 @@ pooling, which would silently not match either model's documented usage.
 **Result: BioLORD stays the default.** Not a close call on the metric that actually matters —
 `hybrid` is what every tool surface uses, and BioLORD wins there (0.654 vs. MedCPT's 0.617 and
 SapBERT's 0.599).
+
+**This table predates both the `k=25` → `k=10` fix and the determinism fix above** — it hasn't
+been rerun since either landed and its numbers shouldn't be compared directly to the retrieval
+benchmark table's current numbers (different depth, measured before deterministic tiebreaks
+existed). A rerun (~50 min, no API cost) would be needed to bring it current; not done here,
+same as when the determinism fix first left this table stale — out of scope for this pass.
+Whether BioLORD still wins at `k=10` specifically is untested.
 
 The more interesting finding is the split between dense-only and hybrid: MedCPT is actually the
 *best dense-only* retriever of the three by a clear margin (0.634 vs. BioLORD's 0.577), and

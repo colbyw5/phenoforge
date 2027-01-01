@@ -3,6 +3,46 @@
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/). Dates are when a
 version's tag was cut, not when individual commits landed.
 
+## [0.2.2] - 2027-01-01
+
+A second independent review (this time cross-checking against a sibling project) found a real
+ground-truth leak in the retrieval benchmark and a search-depth mismatch between the benchmark
+and the product, on top of a confirm-node input-validation gap. All three fixed; one retrieval
+benchmark number changes as a result.
+
+### Fixed
+- **`expand_descendants` was seeded from the cohort's own ground-truth code.** `run_benchmark`
+  picked the shortest code in each cohort's curated answer set and expanded its hierarchy from
+  there — unlike `bm25`/`dense`/`hybrid`, which only ever see the cohort's free-text display
+  name, it was handed one of the answers directly. The published benchmark table showed it
+  beating `hybrid` (0.670 vs 0.647) with no indication of this, which a reader could reasonably
+  read as "a simple baseline beats hybrid search." Pulled out of the headline comparison table
+  entirely and reported separately as what it actually is: an oracle measurement of how much of
+  a cohort pure hierarchy expansion recovers given one already-correct code (relevant to the
+  `expand_hierarchy` MCP tool's real usage), not a competing retrieval method.
+- **The retrieval benchmark searched deeper than the product does.** `run_benchmark` defaulted
+  to `k=25`; the agent's `generate` node and the MCP server's `search_concepts` both default to
+  `k=10` — the same mismatch class already found and fixed once in the decomposition eval, never
+  checked here. Not cosmetic: at the corrected `k=10` depth, `dense` alone (0.702 hierarchical)
+  beats `hybrid` (0.668), reversing which real method the benchmark says is best. See
+  EVALUATION.md for the full before/after table.
+- **`confirm()`'s resume value was type-hinted but never validated.** `langgraph.types.interrupt()`
+  hands back whatever `Command(resume=...)` passed with no runtime check; a caller passing a bare
+  string instead of a list (`Command(resume="E11.21")` instead of `Command(resume=["E11.21"])`)
+  would have silently iterated into one-character "codes" matching no real candidate, rejecting
+  every pending candidate with no error explaining why. Now raises `TypeError` with a clear
+  message.
+- README's decomposition-eval summary bullet still read "decomposition helps on average (mean
+  gap -0.125 to -0.165)" — the confounded, pre-correction number from `0.2.1`'s own review pass,
+  never updated when `EVALUATION.md`'s decomposition section was corrected in that same release.
+
+### Added
+- Disclosed that the fusion weight, candidate-pool multiplier, and embedding model were all
+  tuned by measuring against the same 23 cohorts every benchmark number in this project reports
+  results on, with no held-out split — every number should be read as "best observed on this
+  benchmark," not a generalization estimate.
+- A test covering `confirm()`'s new resume-value validation (a bare-string resume raises).
+
 ## [0.2.1] - 2026-12-31
 
 A docs-accuracy and hardening pass from a code review done ahead of linking this project

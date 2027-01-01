@@ -159,6 +159,10 @@ def _predict(
     if method == "expand_descendants":
         if not ground_truth_codes:
             return []
+        # Seeds from the cohort's own ground truth -- see run_benchmark's
+        # docstring: this is not comparable to the other methods, which
+        # never see ground_truth_codes at all.
+        #
         # Tiebreak on the code itself, not just length: ground_truth_codes'
         # row order isn't guaranteed stable (no ORDER BY upstream), so two
         # same-length codes could otherwise pick a different "shortest"
@@ -176,7 +180,7 @@ def run_benchmark(
     cohort_ids: list[str],
     methods: list[str] | None = None,
     dense: DenseRetriever | None = None,
-    k: int = 25,
+    k: int = 10,
     fanout_threshold: int = 100,
     dense_weight: float = 0.5,
 ) -> BenchmarkReport:
@@ -185,11 +189,24 @@ def run_benchmark(
     Per cohort id: loads curated ground truth via
     :func:`~phenoforge.engine.curated.load_curated_concept_set`, generates
     predictions per requested method (``cohort_name`` — the cohort's own
-    display name — is the query fed to ``"bm25"``/``"dense"``/``"hybrid"``;
-    ``"expand_descendants"`` seeds from the shortest ground-truth code, a
-    deliberately weak baseline rather than a competitive method — the
-    least-specific curated code is the natural entry point a human would
-    expand from), scores each with :func:`score_cohort`, and aggregates.
+    display name — is the query fed to ``"bm25"``/``"dense"``/``"hybrid"``),
+    scores each with :func:`score_cohort`, and aggregates.
+
+    **``"expand_descendants"`` is not a peer of the other three methods and
+    should not be read as one in a results table.** It seeds from the
+    shortest code in the cohort's own ground truth — the thing every
+    method is being scored against — then expands that code's hierarchy.
+    Its inputs include the answer, unlike ``bm25``/``dense``/``hybrid``,
+    which only ever see ``cohort_name``. It answers a real but different
+    question — "given one already-correct code, how much of the rest of
+    the cohort does hierarchy expansion alone recover" (a proxy for the
+    ``expand_hierarchy`` MCP tool's real usage, where a caller already has
+    one relevant code from curated/generated retrieval and wants its
+    descendants) — not "how good is this method at finding the cohort from
+    its description," which is what the other three measure and what a
+    results table naturally implies every row measures. A higher score
+    here than ``hybrid``'s is not evidence hierarchy expansion beats
+    hybrid search; see ``EVALUATION.md``.
 
     :param con: Open connection to ``vocab.duckdb``.
     :param library_dir: Directory of fetched OHDSI Phenotype Library
@@ -204,7 +221,16 @@ def run_benchmark(
         dense-dependent methods. Tests inject one built with the fake
         embedder from ``tests/engine/fake_embedder.py`` so this function's
         own tests never download a real model.
-    :param k: Result count passed to each retrieval method.
+    :param k: Result count passed to each retrieval method. Defaults to
+        ``10`` to match ``agent/nodes.py``'s ``generate`` and
+        ``mcp/server.py``'s ``search_concepts``, the real product depth —
+        this benchmark previously defaulted to ``25``, silently measuring a
+        wider search than anything the product actually runs (the same
+        mismatch class already found and fixed in
+        :func:`phenoforge.eval.decomposition.score_decomposition`, just not
+        checked here until now). The gap isn't cosmetic: at the corrected
+        depth ``dense`` alone (0.702 hierarchical) beats ``hybrid`` (0.668),
+        reversing which real method looks best — see ``EVALUATION.md``.
     :param fanout_threshold: Passed through to curated ground-truth loading.
     :param dense_weight: Passed through to :func:`~phenoforge.engine.hybrid.hybrid_search`
         for the ``"hybrid"`` method — dense's share of the fused RRF score.
