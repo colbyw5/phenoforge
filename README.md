@@ -225,9 +225,9 @@ them).
 
 Next (no dates — priority, not a schedule):
 
-1. **Reduce over-inclusion.** The dominant error mode across every retrieval method (~0.44 for
-   `hybrid` — see Validation and limitations below); likely the highest-value next retrieval
-   change.
+1. **Reduce over-inclusion.** The dominant error mode across every retrieval method (0.321 for
+   `hybrid` at the product's real search depth — see Validation and limitations below); likely
+   the highest-value next retrieval change.
 2. **Expand the benchmark past 23 cohorts**, toward the OHDSI Phenotype Library's full ~1,100,
    to test whether current numbers hold up outside diabetes/kidney/cardio/respiratory/mental
    health.
@@ -281,16 +281,18 @@ this is a short summary, not the analysis itself.
 
 The only quantitative evaluation that exists is `scripts/run_eval.py` scoring each retrieval
 method against the 23 bundled OHDSI Phenotype Library demo cohorts (spanning diabetes/kidney,
-cardiovascular, respiratory, mental health, and more — see Setup) as ground truth. Numbers below
-apply to `v0.2.0+` (see CHANGELOG.md — a determinism fix changed these slightly; `v0.1.0`'s own
-numbers, from a narrower 8-cohort set, are in its release notes):
+cardiovascular, respiratory, mental health, and more — see Setup) as ground truth, each method
+given only the cohort's own free-text display name as input — the same as a real caller would
+give `search_concepts`. Numbers below apply to `v0.2.2+` and search at `k=10`, the real product
+depth (see CHANGELOG.md — an earlier version of this table measured at `k=25`, which it turns out
+matters: `dense` alone currently scores best, not `hybrid`. `v0.1.0`'s own numbers, from a
+narrower 8-cohort set, are in its release notes):
 
 | method | coverage | over-inclusion | hierarchical |
 |---|---|---|---|
-| `bm25` | 0.754 | 0.444 | 0.579 |
-| `expand_descendants` | 0.638 | 0.124 | 0.670 |
-| `dense` | 0.828 | 0.541 | 0.577 |
-| `hybrid` (0.5/0.5) | 0.872 | 0.441 | 0.647 |
+| `bm25` | 0.664 | 0.424 | 0.563 |
+| `dense` | 0.808 | 0.357 | **0.702** |
+| `hybrid` (0.5/0.5) | 0.734 | 0.321 | 0.668 |
 
 The headline caveats (see EVALUATION.md for the full writeup of each):
 
@@ -300,13 +302,20 @@ The headline caveats (see EVALUATION.md for the full writeup of each):
 - **Over-inclusion is the dominant error mode, not coverage.** Every method pulls in more codes
   than curated ground truth; the `generated` tier should be expected to need rejection of a
   meaningful fraction of what it returns, not a rubber stamp.
-- **Decomposition helps on average (mean gap -0.125 to -0.165 across the 23 cohorts) but has
-  distinct, documented failure modes** — near-duplicate cohorts, a mislabeled cohort, and a
-  vocabulary-coverage gap on umbrella clinical terms. See EVALUATION.md.
-- **The encoder benchmark (`M7`) confirmed BioLORD-2023 as the right default** over SapBERT
-  and MedCPT on `hybrid` (0.654 vs. 0.599/0.617 — measured pre-determinism-fix, see above; not
-  rerun) — though MedCPT is actually the stronger dense-only retriever standalone. See
+- **A fourth method, `expand_descendants`, is deliberately left out of the table above — it's
+  seeded from the cohort's own ground-truth code, not a fair comparison against the three
+  query-based methods.** Scored in isolation as an oracle measurement: 0.670 hierarchical. See
   EVALUATION.md.
+- **Decomposition showed no clean win on the sample tested** — the one cohort that scored better
+  did so via a cross-cohort curated-match coincidence, not real splitting benefit; it hurt on
+  three single-condition cohorts and was neutral on the other 19. See EVALUATION.md.
+- **Settings (fusion weight, candidate-pool size, embedding model) were all tuned on these same
+  23 cohorts, with no held-out split** — every number here is "best observed on this benchmark,"
+  not a generalization estimate. Disclosed, not yet fixed. See EVALUATION.md.
+- **The encoder benchmark (`M7`) confirmed BioLORD-2023 as the right default** over SapBERT
+  and MedCPT on `hybrid` (0.654 vs. 0.599/0.617) — though MedCPT is actually the stronger
+  dense-only retriever standalone. Predates both the determinism fix and the `k=25`→`k=10` fix
+  above and hasn't been rerun against either. See EVALUATION.md.
 - **Curated-tier coverage is still narrow by construction.** 23 cohorts out of the library's
   ~1,100 are bundled; any population description outside them falls through entirely to the
   unverified `generated` tier.
